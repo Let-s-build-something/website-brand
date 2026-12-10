@@ -25,8 +25,8 @@ function detectRedirectType() {
     return null;
 }
 
-function addGoogleReferral(url, clickId) {
-    if (!clickId) {
+function addGoogleReferral(url, clickId, token = null) {
+    if (!clickId && !token) {
         return url;
     }
 
@@ -36,7 +36,13 @@ function addGoogleReferral(url, clickId) {
         storeUrl.searchParams.get("referrer") || ""
     );
 
-    referrer.set("click_id", clickId);
+    if (clickId) {
+        referrer.set("click_id", clickId);
+    }
+
+    if (token) {
+        referrer.set("token", token);
+    }
 
     storeUrl.searchParams.set(
         "referrer",
@@ -60,7 +66,7 @@ function addAppleCampaign(url, campaign) {
     return storeUrl.toString();
 }
 
-async function handleAdRedirect() {
+async function handleRedirect() {
     const params = new URLSearchParams(window.location.search);
 
     const requestedRedirect = params.get("redirect");
@@ -83,6 +89,7 @@ async function handleAdRedirect() {
         utm_campaign: params.get("utm_campaign"),
         utm_content: params.get("utm_content"),
         ad_id: params.get("ad_id"),
+        token: params.get("token"),
         redirect: redirectType
     };
 
@@ -93,8 +100,8 @@ async function handleAdRedirect() {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
-                    "Authorization":
-                        `Bearer ${AD_TRACKING_BEARER_TOKEN}`
+                    "Accept": "application/json",
+                    "Authorization":`Bearer ${AD_TRACKING_BEARER_TOKEN}`
                 },
                 body: JSON.stringify(request)
             }
@@ -117,7 +124,8 @@ async function handleAdRedirect() {
         if (redirectType === "googleplay") {
             redirectUrl = addGoogleReferral(
                 redirectUrl,
-                tracking.click_id
+                tracking.click_id,
+                request.token
             );
         }
 
@@ -132,12 +140,16 @@ async function handleAdRedirect() {
         return true;
 
     } catch (error) {
-        if (redirectType === "googleplay") {
-            window.location.replace(
-                "https://play.google.com/store/apps/details?id=augmy.interactive.com"
-            );
-            return true;
-        }
+       if (redirectType === "googleplay") {
+           window.location.replace(
+               addGoogleReferral(
+                   "https://play.google.com/store/apps/details?id=augmy.interactive.com",
+                   null,
+                   request.token
+               )
+           );
+           return true;
+       }
 
         if (redirectType === "appstore") {
             window.location.replace(
@@ -161,7 +173,7 @@ export async function loadIndex() {
      const path = window.location.pathname.replace(/\/+$/, '') || '/';
 
      if (path === '/r') {
-        const redirected = await handleAdRedirect();
+        const redirected = await handleRedirect();
         if (redirected) {
             return;
         }
